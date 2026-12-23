@@ -8,7 +8,15 @@ A little singing bowl that floats on your Mac desktop and rings when your mouse 
 
 **[Play online · Touch supported](https://chenypovo.github.io/cyber-singing-bowl/)**  ·  **[Download for macOS · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
 
-![The bowl in its realistic and pixel styles](docs/demo.gif)
+[![Simulated Mac desktop showing a strike, circling the rim, switching styles and moving the bowl](docs/mac-demo.webp)](https://chenypovo.github.io/cyber-singing-bowl/docs/mac-demo.mp4)
+
+**[▶ Watch with sound · 13 seconds](https://chenypovo.github.io/cyber-singing-bowl/docs/mac-demo.mp4)**
+
+## Realistic and pixel styles
+
+Right-click the bowl and choose Realistic or Pixel. Pair either style with the Deep or Bright tone.
+
+![The bowl in its realistic and pixel styles](docs/demo.webp)
 
 ## Install
 

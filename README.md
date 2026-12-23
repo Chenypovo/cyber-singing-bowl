@@ -8,7 +8,15 @@
 
 **[在线体验 · 支持手机触摸](https://chenypovo.github.io/cyber-singing-bowl/)**  ·  **[下载 macOS 安装包 · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
 
-![写实和像素两种风格的颂钵](docs/demo.gif)
+[![Mac 桌面模拟演示：敲击、绕圈、切换像素风格和拖动颂钵](docs/mac-demo.webp)](https://chenypovo.github.io/cyber-singing-bowl/docs/mac-demo.mp4)
+
+**[▶ 播放有声演示 · 13 秒](https://chenypovo.github.io/cyber-singing-bowl/docs/mac-demo.mp4)**
+
+## 写实与像素风格
+
+右键点击颂钵，选择「写实」或「像素」。两种外观都可以搭配低沉或清亮的音色。
+
+![写实和像素两种风格的颂钵](docs/demo.webp)
 
 ## 安装
 
