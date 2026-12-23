@@ -6,7 +6,7 @@
 
 一只悬浮在 Mac 桌面上的小颂钵，鼠标划过就会响。
 
-**[下载 macOS 安装包 · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
+**[在线体验 · 支持手机触摸](https://chenypovo.github.io/cyber-singing-bowl/)**  ·  **[下载 macOS 安装包 · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
 
 ![写实和像素两种风格的颂钵](docs/demo.gif)
 

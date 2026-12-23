@@ -1,53 +1,49 @@
-<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<title>赛博颂钵</title>
-<meta name="claude:search" content="An interactive singing bowl desk pet prototype. Two bowls, one realistic 3D brass and one pixel-art character, hover over a mountain lake at dusk. Moving the mouse across a bowl strikes it, circling the rim makes it sing, dragging moves it. Sound is synthesized live. Also: Tibetan bowl, meditation toy, 颂钵, 桌宠.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=swap">
-<style>
-:root{color-scheme:light;--ink:#0d2f38;--paper:#e3f0ec;--lake:#114552;--brass:#b4691c;--s:min(380px,44vw)}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--lake);color:var(--ink);font:16px/1.55 "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip}
-#wall,#rings{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-main{position:relative;min-height:100%;display:flex;flex-direction:column}
-#stage{flex:1;display:flex;justify-content:center;align-items:center;gap:clamp(0px,5vw,90px);min-height:calc(var(--s) + 60px);padding-top:9vh}
-.pet{position:relative;width:var(--s);flex:none;touch-action:none;user-select:none;-webkit-user-select:none;outline:0;will-change:transform}
-.pet canvas{display:block;width:100%;aspect-ratio:1}
-.pet span{position:absolute;left:0;right:0;top:96%;text-align:center;color:#d8efe9;font-size:15px}
-.pet:focus-visible span{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
-#pixel canvas{image-rendering:pixelated}
-#note{width:min(860px,100% - 32px);margin:12px auto 24px;background:var(--paper);border-radius:14px;padding:18px 24px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,250px);gap:6px 36px;box-shadow:0 18px 50px #04202a80}
-h1{font:700 32px/1.05 "Noto Serif SC","Songti SC",serif;margin:0 0 8px}
-ul{margin:0;padding:0;list-style:none}
-li b{font-weight:600}
-form{display:grid;gap:4px;align-content:center}
-label{display:grid;grid-template-columns:3em 1fr;align-items:center;min-height:36px}
-input{width:100%;accent-color:var(--brass);height:36px;margin:0}
-button{font:inherit;font-weight:600;min-height:44px;border:0;border-radius:10px;background:var(--brass);color:#fff;cursor:pointer}
-button[aria-pressed=true]{background:#c5ddd7;color:var(--ink)}
-:is(button,input):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-@media(max-width:640px){#note{grid-template-columns:minmax(0,1fr);padding:16px 18px}h1{font-size:32px}}
-</style></head><body>
-<canvas id="wall"></canvas><canvas id="rings"></canvas>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ea">
+<title>赛博颂钵 · Cyber Singing Bowl</title>
+<meta name="description" content="轻敲颂钵，沿钵口画圈，听余音在山水间散开。手机和电脑都能玩，也可以下载免费的 Mac 桌面版。">
+<link rel="icon" href="web/mark.svg">
+<link rel="stylesheet" href="web/site.css">
+</head>
+<body>
+<canvas id="paper" aria-hidden="true"></canvas><header>
+  <div class="brand"><img src="web/mark.svg" width="40" height="40" alt="">Cyber Singing Bowl</div>
+  <nav>
+    <a class="repo" href="https://github.com/Chenypovo/cyber-singing-bowl" aria-label="GitHub 源码" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.66-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.68.08-.67.08-.67 1.1.08 1.68 1.13 1.68 1.13.98 1.68 2.57 1.2 3.2.91.1-.71.38-1.2.7-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.18 1.13-2.95-.11-.28-.49-1.4.11-2.91 0 0 .92-.3 3.03 1.12a10.5 10.5 0 0 1 5.51 0c2.1-1.42 3.02-1.12 3.02-1.12.6 1.51.23 2.63.12 2.91.7.77 1.13 1.75 1.13 2.95 0 4.23-2.58 5.16-5.03 5.43.4.34.75 1 .75 2.03v3.05c0 .3.2.64.76.53A11 11 0 0 0 12 1Z"/></svg><span>GitHub</span>
+    </a>
+    <a class="download" href="https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Mac<span class="mac-label"> 版</span> 下载</span></a>
+  </nav>
+</header>
 <main>
-<div id="stage">
-<div class="pet" id="real" tabindex="0" role="button" aria-label="敲写实风格的颂钵"><canvas></canvas><span>写实</span></div>
-<div class="pet" id="pixel" tabindex="0" role="button" aria-label="敲像素风格的颂钵"><canvas width="72" height="72"></canvas><span>像素</span></div>
-</div>
-<section id="note">
-<div><h1>赛博颂钵</h1><ul>
-<li><b>划过</b>：敲一下，划得越快越响</li>
-<li><b>绕着钵口转圈</b>：慢慢磨出长音</li>
-<li><b>按住拖动</b>：换个地方悬着</li></ul></div>
-<form><button type="button" id="snd" aria-pressed="false">点一下，打开声音</button>
-<label>音量<input id="vol" type="range" min="0" max="1" step=".01" value=".7"></label>
-<label>大小<input id="size" type="range" min="110" max="460" step="1" value="380"></label></form>
-</section>
+  <div class="intro">
+    <h1>赛博颂钵<small aria-hidden="true">静</small></h1>
+    <p id="hint">轻敲钵身，或沿钵口画圈，让余音延续</p>
+  </div>
+  <div class="pool" aria-hidden="true"><i></i><i></i><i></i></div>
+  <canvas id="rings" aria-hidden="true"></canvas>
+  <button id="stage" aria-label="敲响颂钵" aria-describedby="hint">
+    <span id="real"><canvas></canvas></span>
+    <span id="pixel" hidden><canvas width="72" height="72"></canvas></span>
+  </button>
+  <div class="count">已敲响 <output id="hits">0</output> 次</div>
+  <div class="dock">
+    <div class="styles" role="group" aria-label="颂钵风格">
+      <button id="brass" aria-pressed="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="10" ry="2.5"/><path d="M2 8q0 10 10 10T22 8M8 21h8"/></svg>写实</button>
+      <button id="retro" aria-pressed="false"><svg viewBox="0 0 24 24" class="blocks"><path d="M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z"/></svg>像素</button>
+    </div>
+    <div class="volume">
+      <button id="mute" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <input type="range" min="0" max="1" step=".01" value=".65" id="vol" aria-label="音量">
+    </div>
+  </div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="app/web/three.min.js"></script>
 <script>
-{
 const $=i=>document.getElementById(i),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const rng=s=>()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9|0)>>>0)/2**32;
@@ -185,106 +181,17 @@ function makePixel(cv){
 }
 
 /* ---------- pets ---------- */
-const pets=[];
-for(const[id,make]of[['real',makeReal],['pixel',makePixel]]){
-  const el=$(id);let art;
-  try{art=make(el.firstElementChild)}catch(x){console.error(x);el.lastElementChild.textContent='写实版需要 WebGL，这个浏览器没有开启';continue}
-  pets.push({id,el,art,x:0,y:0,bob:0,e:0,rub:0,spin:0,ang:null,in:false,last:0,lean:0,lv:0,nextRing:0,phase:pets.length*2.1});
-}
-const now=()=>performance.now()/1000,rings=[];
-function strike(p,s,dir=1){
-  const t=now();if(t-p.last<.11)return;p.last=t;
-  p.e=Math.min(1.1,p.e*.6+s*.95);p.lv=clamp(p.lv+dir*s*1.3,-1.4,1.4);
-  soundStrike(p.id,s);rings.push({p,t,s});p.nextRing=t+.7;
-}
-const local=(p,x,y)=>{const r=p.box;return[(x-r.left)/r.width,(y-r.top)/r.width]};
-function over(p,x,y){let[u,v]=local(p,x,y);
-  if(p.in){const k=p.rub>.1?.78:.95;u=p.art.cx+(u-p.art.cx)*k;v=p.art.cy+(v-p.art.cy)*k} // sticky edge, so circling the rim is not a drum roll
-  return p.art.hit(u,v)}
-let m=null,drag=null;
-addEventListener('pointermove',e=>{
-  const t=now(),x=e.clientX,y=e.clientY,q=m||{x,y,t};m={x,y,t};
-  if(drag){const p=drag.p;if(drag.on||Math.hypot(x-drag.x,y-drag.y)>5){drag.on=true;p.x=drag.px+x-drag.x;p.y=drag.py+y-drag.y}return}
-  const dist=Math.hypot(x-q.x,y-q.y);if(!dist)return;
-  const speed=dist/Math.max(.004,Math.min(.1,t-q.t)),n=Math.min(60,Math.ceil(dist/10));
-  for(const p of pets){p.box=p.el.getBoundingClientRect();
-    for(let i=1;i<=n;i++){ // walk the path, so a fast flick cannot jump over the bowl
-      const X=q.x+(x-q.x)*i/n,Y=q.y+(y-q.y)*i/n,was=p.in;p.in=over(p,X,Y);
-      if(p.in&&!was&&p.rub<.12)strike(p,strikeFeel(speed),Math.sign(x-q.x)||1);
-      if(!p.in){p.ang=null;continue}
-      const[u,v]=local(p,X,Y),a=Math.atan2((v-p.art.cy)/p.art.flat,u-p.art.cx);
-      if(p.ang!==null)p.spin+=Math.atan2(Math.sin(a-p.ang),Math.cos(a-p.ang));p.ang=a}
-    p.art.look?.(x-p.box.left-p.box.width/2,y-p.box.top-p.box.width*.6)}
-});
-document.addEventListener('pointerleave',()=>{m=null;for(const p of pets)p.in=false});
-function soundOn(){openSound();const b=$('snd');b.setAttribute('aria-pressed','true');b.textContent='声音已打开'}
-addEventListener('pointerdown',e=>{
-  if(e.target.closest('#snd'))return;soundOn();
-  for(const p of pets){p.box=p.el.getBoundingClientRect();
-    if(p.art.hit(...local(p,e.clientX,e.clientY))){ctx.resume().then(()=>{p.last=0;strike(p,.7,e.clientX<p.box.left+p.box.width/2?1:-1)});p.in=true;
-      drag={p,x:e.clientX,y:e.clientY,px:p.x,py:p.y};m={x:e.clientX,y:e.clientY,t:now()};e.preventDefault();break}}
-});
-for(const k of['pointerup','pointercancel'])addEventListener(k,e=>{drag=null;if(e.pointerType==='touch'){m=null;for(const p of pets)p.in=false}});
-for(const p of pets)p.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();soundOn();ctx.resume().then(()=>strike(p,.6))}});
-$('snd').onclick=()=>{
-  if(ctx&&$('snd').getAttribute('aria-pressed')==='true'){ctx.suspend();$('snd').setAttribute('aria-pressed','false');$('snd').textContent='点一下，打开声音';return}
-  soundOn();ctx.resume().then(()=>pets[0]&&strike(pets[0],.5))};
-$('vol').oninput=e=>master?.gain.setTargetAtTime(e.target.value**1.5,ctx.currentTime,.03);
-$('size').value=Math.round(Math.min(380,innerWidth*.44));$('size').max=Math.round(Math.min(460,innerWidth*.49));
-$('size').oninput=e=>document.documentElement.style.setProperty('--s',e.target.value+'px');
-
+function cursor(id){
 /* mallet cursors: hot spot on the padded head */
 {const cur=(svg)=>`url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, pointer`;
-$('real').style.cursor=cur('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e9b98a"/><stop offset="1" stop-color="#8a4d28"/></linearGradient></defs><g transform="rotate(-45 12 12)"><rect x="8.5" y="22" width="7" height="42" rx="3.5" fill="#6b3a1e"/><rect x="9.7" y="24" width="2" height="38" rx="1" fill="#b07445"/><rect x="4" y="2" width="16" height="25" rx="7" fill="url(#a)" stroke="#4e2712"/><path d="M4.5 9h15M4.5 15h15M4.5 21h15" stroke="#6f3a1c" stroke-opacity=".6"/></g></svg>');
+if(id==='real')return $('stage').style.cursor=cur('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e9b98a"/><stop offset="1" stop-color="#8a4d28"/></linearGradient></defs><g transform="rotate(-45 12 12)"><rect x="8.5" y="22" width="7" height="42" rx="3.5" fill="#6b3a1e"/><rect x="9.7" y="24" width="2" height="38" rx="1" fill="#b07445"/><rect x="4" y="2" width="16" height="25" rx="7" fill="url(#a)" stroke="#4e2712"/><path d="M4.5 9h15M4.5 15h15M4.5 21h15" stroke="#6f3a1c" stroke-opacity=".6"/></g></svg>');
 let s='';const px=(x,y,c)=>s+=`<rect x="${x*4}" y="${y*4}" width="4" height="4" fill="${c}"/>`;
 for(let i=0;i<12;i++)for(let j=0;j<12;j++){const a=i+j,d=Math.abs(i-j);if(a<9&&d<4&&a>0)px(i,j,d===3||a===1||a===8?'#2a1424':d&&i>j?'#e8b083':'#b5653f');else if(a>=9&&d<2)px(i,j,d?'#2a1424':'#a8683a')}
-$('pixel').style.cursor=cur(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" shape-rendering="crispEdges">${s}</svg>`)}
+$('stage').style.cursor=cur(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" shape-rendering="crispEdges">${s}</svg>`)}
 
-/* ---------- wallpaper ---------- */
-const wall=$('wall'),rc=$('rings'),rg=rc.getContext('2d');let dpr=1;
-function paint(){
-  const w=wall.width=innerWidth,h=wall.height=innerHeight,g=wall.getContext('2d',{willReadFrequently:true}),hz=Math.round(h*.34);
-  dpr=Math.min(2,devicePixelRatio||1);rc.width=w*dpr;rc.height=h*dpr;
-  let s=g.createLinearGradient(0,0,0,hz);s.addColorStop(0,'#5f7f9c');s.addColorStop(.55,'#d9a5a0');s.addColorStop(1,'#f6cfae');g.fillStyle=s;g.fillRect(0,0,w,hz);
-  const ridge=(seed,base,amp,step,lit,dark)=>{const r=rng(seed),v=[...Array(400)].map(r),f=x=>{let y=0,a=1,q=step;for(let o=0;o<5;o++){const u=x/q+o*37,i=Math.floor(u);y+=a*(v[i%400]+(v[(i+1)%400]-v[i%400])*(u-i));a*=.45;q*=.43}return y/1.8};
-    const im=g.getImageData(0,0,w,hz),D=im.data,hh=[...Array(w+hz*2)].map((_,x)=>f(x));
-    for(let x=0;x<w;x++){const top=Math.round(hz-base-amp*hh[x+20]);
-      for(let y=Math.max(0,top);y<hz;y++){const d=y-top,X=Math.round(x+20+d*.45),on=hh[X+14]>hh[Math.max(0,X-14)],k=d/(hz-top),c=on?lit:dark,i=(y*w+x)*4;for(let j=0;j<3;j++)D[i+j]=c[j]*(1-k*.35)+[222,170,158][j]*k*.35}}
-    g.putImageData(im,0,0)};
-  ridge(11,hz*.12,hz*.95,w/5+60,[255,226,205],[139,125,160]);
-  ridge(29,-hz*.12,hz*.62,w/4+40,[116,116,146],[70,84,116]);
-  s=g.createLinearGradient(0,hz,0,h);s.addColorStop(0,'#6f8f9b');s.addColorStop(.1,'#2f6b78');s.addColorStop(.5,'#15505d');s.addColorStop(1,'#0c3440');g.fillStyle=s;g.fillRect(0,hz,w,h-hz);
-  const r=rng(5);for(let i=0;i<150;i++){const k=r()**2.2,y=hz+3+k*(h-hz),L=(20+r()*90)*(.4+k*2);g.fillStyle=`rgba(${r()<.5?'255,205,180':'150,215,215'},${.2*(1-k)+.03})`;g.fillRect(r()*w-L/2,y,L,1+k*2)}
 }
-paint();addEventListener('resize',paint);
-
-/* ---------- frame ---------- */
-let prev=now();
-function frame(){
-  const t=now(),dt=Math.min(.05,t-prev);prev=t;
-  rg.setTransform(dpr,0,0,dpr,0,0);rg.clearRect(0,0,innerWidth,innerHeight);
-  for(const p of pets){
-    p.e*=Math.exp(-dt/2.4);p.spin*=Math.exp(-dt);
-    const want=clamp((Math.abs(p.spin)-2.3)/3),was=p.rub;p.rub+=(want-p.rub)*(1-Math.exp(-dt/(want>p.rub?.9:1.4)));
-    if(p.rub<.003&&!want)p.rub=0;if(p.rub!==was)soundRub(p.id,p.rub);
-    p.lv+=(-60*p.lean-4*p.lv)*dt;p.lean+=p.lv*dt;
-    p.v=clamp(p.e+p.rub*.85);p.bob=calm?0:Math.sin(t*1.15+p.phase)*7;
-    p.el.style.transform=`translate(${p.x}px,${p.y+p.bob}px)`;
-    p.box=p.el.getBoundingClientRect();p.art.draw(p,t,p.v);
-    if(p.v>.12&&t>p.nextRing){rings.push({p,t,s:p.v*.7});p.nextRing=t+.7}
-    const b=p.box,x=b.left+b.width/2,y=b.top+b.width*.86-p.bob,sw=b.width*(.24-p.bob*.002);
-    rg.save();rg.translate(x,y);rg.scale(1,.16);
-    if(p.id==='pixel'){rg.restore();rg.fillStyle='#062a3459';const q=b.width/72;for(let j=-2;j<=2;j++){const L=Math.round(sw/q*Math.sqrt(1-(j/2.6)**2));rg.fillRect(x-L*q,y+j*q,L*2*q,q+.4)}}
-    else{const d=rg.createRadialGradient(0,0,0,0,0,sw*1.4);d.addColorStop(0,'#04222cb0');d.addColorStop(1,'#04222c00');rg.fillStyle=d;rg.fillRect(-sw*2,-sw*2,sw*4,sw*4);rg.restore()}
-  }
-  for(let i=rings.length;i--;){const o=rings[i],a=(t-o.t)/2.6;if(a>=1||calm){rings.splice(i,1);continue}
-    const p=o.p,b=p.box,x=b.left+p.art.cx*b.width,y=b.top+p.art.cy*b.width,R=b.width*(p.art.rx+.62*(1-(1-a)**2)),ry=R*p.art.flat,al=(1-a)**1.6*(.25+.6*o.s);
-    if(p.id==='pixel'){const q=b.width/72,n=Math.round(R/q*3.2);rg.fillStyle=`rgba(143,251,230,${al})`;const seen=new Set;
-      for(let k=0;k<n;k++){const f=k/n*Math.PI*2,X=Math.round(Math.cos(f)*R/q),Y=Math.round(Math.sin(f)*ry/q),id=X+','+Y;if(seen.has(id)||(a>.45&&(X+Y)&1))continue;seen.add(id);rg.fillRect(x+X*q,y+Y*q,q,q)}}
-    else{rg.strokeStyle=`rgba(255,226,178,${al})`;rg.lineWidth=.8+2.2*(1-a)*o.s;rg.beginPath();rg.ellipse(x,y,R,ry,0,0,7);rg.stroke()}}
-  requestAnimationFrame(frame);
-}
-frame();
-window.bowlDebug={pets,get ctx(){return ctx},get master(){return master}};
-}
-</script></body></html>
+</script>
+<script src="web/landscape.js"></script>
+<script src="web/play.js"></script>
+</body>
+</html>

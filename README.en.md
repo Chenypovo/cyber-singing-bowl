@@ -6,7 +6,7 @@ Worn out from reading papers? From running experiments? From the daily grind? Co
 
 A little singing bowl that floats on your Mac desktop and rings when your mouse passes over it.
 
-**[Download for macOS · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
+**[Play online · Touch supported](https://chenypovo.github.io/cyber-singing-bowl/)**  ·  **[Download for macOS · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
 
 ![The bowl in its realistic and pixel styles](docs/demo.gif)
 
