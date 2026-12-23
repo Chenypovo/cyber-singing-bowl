@@ -1,55 +1,56 @@
-# Cyber Singing Bowl
+# 赛博颂钵
 
-[中文](README.zh-CN.md)
+[English](README.en.md)
 
-Worn out from reading papers? From running experiments? From the daily grind? Come cleanse your soul with a cyber singing bowl, fam 👪
+读文献累了？做实验累了？打工当牛马累了？用赛博颂钵净化一下心灵吧家人们👪
 
-A little singing bowl that floats on your Mac desktop and rings when your mouse passes over it.
+一只悬浮在 Mac 桌面上的小颂钵，鼠标划过就会响。
 
-**[Download for macOS · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
+**[下载 macOS 安装包 · v1.0.0 · DMG](https://github.com/Chenypovo/cyber-singing-bowl/releases/download/v1.0.0/Singing-Bowl-1.0.dmg)**
 
-![The bowl in its realistic and pixel styles](docs/demo.gif)
+![写实和像素两种风格的颂钵](docs/demo.gif)
 
-## Install
+## 安装
 
-Requires macOS 14 or later, on Apple silicon or Intel.
+需要 macOS 14 或更新版本，Apple 芯片和 Intel 都支持。
 
-1. Download `Singing-Bowl-1.0.dmg` from the Releases page.
-2. Open the DMG, drag Singing Bowl (颂钵) into Applications, then open it from Applications.
-3. This build is ad hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, dismiss the alert. If you trust the download, go to System Settings → Privacy & Security, find Singing Bowl, click Open Anyway and confirm. Stop if macOS reports damage or malware.
+1. 在 Releases 页面下载 `Singing-Bowl-1.0.dmg`。
+2. 双击打开 DMG，把“颂钵”（Singing Bowl）拖到“应用程序”，再从“应用程序”打开它。
+3. 此版本使用临时签名，未经 Apple 公证。如果 macOS 提示无法验证开发者，请先关闭提示。确认下载来源可信后，前往“系统设置 → 隐私与安全性”，找到“颂钵”，点击“仍要打开”并按提示确认。若系统提示应用已损坏或含有恶意软件，请停止安装。
 
-## Usage
+## 用法
 
-- **Pass over it** to strike it. Faster is louder.
-- **Circle the rim** to make it sing.
-- **Click** to strike on release.
-- **Drag** to reposition the bowl without striking it.
-- **The small round button** at the upper right stops it reacting, so it can only be dragged. Press again to resume.
-- **Right-click** to switch between the realistic and pixel styles, and to change tone, volume and size.
+- **划过**：敲一下，划得越快越响
+- **绕着钵口转圈**：磨出长音
+- **单击**：松开鼠标时敲一下
+- **拖动**：移动颂钵，松手时不会敲响
+- **右上角的小圆钮**：停止互动，之后只能拖动，再按一次恢复
+- **右键**：切换写实或像素风格，调音色、音量和大小
 
-Click the Dock icon for the settings window. Closing that window hides it. In the same window you can choose to hide the Dock icon as well, or to quit. With the Dock icon hidden, open Settings from the bowl in the menu bar.
+点程序坞图标打开设置窗口。关闭窗口默认只是隐藏，也可以改成连程序坞图标一起隐藏，或者直接退出。图标隐藏后，从菜单栏的小钵里选“设置…”就能再打开。
 
-![Settings window](docs/settings.png)
 
-## Build
+![设置窗口](docs/settings.zh-CN.png)
 
-You only need the Xcode command line tools (`xcode-select --install`).
+## 自己编译
+
+只需要 Xcode 命令行工具（`xcode-select --install`）。
 
 ```bash
-./app/build.sh      # makes dist/颂钵.app
-./app/make_dmg.sh   # also packs it into a DMG
+./app/build.sh      # 生成 dist/颂钵.app
+./app/make_dmg.sh   # 再打包成 DMG
 ```
 
-| File | What it holds |
+| 文件 | 内容 |
 |---|---|
-| `index.html` | The web prototype, and the source for both bowls and their sound |
-| `app/pet.template.html` | The desktop page. The build copies the bowl code in from `index.html` |
-| `app/main.swift` | Floating window, mouse tracking, menus |
-| `app/settings.swift` | Settings window |
-| `app/make_icon.sh` | Renders the app icon again |
+| `index.html` | 网页版原型，也是两只钵的画法和声音的源码 |
+| `app/pet.template.html` | 桌面版页面，编译时从 `index.html` 取钵的代码 |
+| `app/main.swift` | 悬浮窗、鼠标跟踪、菜单 |
+| `app/settings.swift` | 设置窗口 |
+| `app/make_icon.sh` | 重新渲染应用图标 |
 
-To change how it feels, edit `strikeFeel` in `index.html`. To change how it sounds, edit `MODES`.
+想调手感，改 `index.html` 里的 `strikeFeel`；想调音色，改 `MODES`。
 
-## License
+## 许可
 
-[MIT](LICENSE). The realistic bowl uses [three.js](https://threejs.org), see [THIRD-PARTY.md](THIRD-PARTY.md).
+[MIT](LICENSE)。写实版使用 [three.js](https://threejs.org)，见 [THIRD-PARTY.md](THIRD-PARTY.md)。
