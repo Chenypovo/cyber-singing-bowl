@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>颂钵</title>
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:default}
+#rings{position:fixed;inset:0;width:100%;height:100%}
+#pet{position:absolute;left:25%;top:7vw;width:50%;will-change:transform}
+#pet canvas{display:block;width:100%;aspect-ratio:1}
+#pet canvas[hidden]{display:none}
+#pixel{image-rendering:pixelated}
+#pet.pop canvas{animation:pop .42s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.72);opacity:0}}
+#mallet{position:absolute;left:-12px;top:-12px;opacity:0;transition:opacity .25s;pointer-events:none}
+#mallet svg{display:block;transform-origin:44px 44px}
+#mallet.hit svg{animation:swing .26s ease-out}
+#stop{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#e3f0ec;color:#0d2f38;box-shadow:0 1px 5px #0007;opacity:0;transform:scale(.7);transition:opacity .2s,transform .2s}
+#stop.show{opacity:1;transform:none}
+#stop.on{background:#b4691c;color:#fff}
+#stop.pixel{border-radius:0;box-shadow:0 0 0 2px #2a1424}
+#stop svg{display:block;width:26px;height:26px;fill:currentColor}
+@keyframes swing{35%{transform:rotate(-16deg)}}
+</style></head><body>
+<canvas id="rings"></canvas>
+<div id="pet"><canvas id="real"></canvas><canvas id="pixel" width="72" height="72" hidden></canvas></div>
+<div id="mallet"></div>
+<div id="stop"></div>
+<script src="three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let volume=.7;
+/*CORE*/
+/* ---------- the pet: one bowl, two skins, two tones ---------- */
+const now=()=>performance.now()/1000,send=o=>window.webkit?.messageHandlers.pet.postMessage(o);
+const arts={},make={real:makeReal,pixel:makePixel},rings=[];
+const p={e:0,v:0,rub:0,spin:0,ang:null,in:false,last:0,lean:0,lv:0,nextRing:0,bob:0,off:false,clock:0};
+let skin='real',tone='real',art,m=null,box,lastSound=0,lastMove=-9,lastTouch=-9,over=false;
+const rc=$('rings'),rg=rc.getContext('2d');
+let dots='';
+for(let i=0;i<12;i++)for(let j=0;j<12;j++){const a=i+j,d=Math.abs(i-j),c=a>0&&a<9&&d<4?(d===3||a===1||a===8?'#2a1424':d&&i>j?'#e8b083':'#b5653f'):a>=9&&d<2?(d?'#2a1424':'#a8683a'):0;
+  if(c)dots+=`<rect x="${i*4}" y="${j*4}" width="4" height="4" fill="${c}"/>`}
+const MALLETS={real:`/*MALLET*/`,pixel:`<svg width="48" height="48" shape-rendering="crispEdges">${dots}</svg>`};
+function fit(){const d=devicePixelRatio;rc.width=innerWidth*d;rc.height=innerHeight*d;rg.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fit);fit();
+function setSkin(k){
+  const first=!art;if(k===skin&&!first)return;skin=k;
+  for(const i of['real','pixel'])$(i).hidden=i!==k;
+  try{art=arts[k]??=make[k]($(k))}catch(e){send({error:String(e)});if(k==='real')return setSkin('pixel')}
+  $('mallet').innerHTML=MALLETS[k];p.in=false;p.ang=null;
+  if(!first&&!calm){$('pet').classList.remove('pop');void $('pet').offsetWidth;$('pet').classList.add('pop')}
+}
+function configure(o){
+  volume=o.volume;tone=o.tone;setSkin(o.skin);openSound();setOff(o.off);
+  master.gain.setTargetAtTime(volume**1.5,ctx.currentTime,.03);
+}
+// Stopped: no sound, no motion, no mallet. The bowl can still be dragged, and the button brings it back.
+function setOff(off){
+  const b=$('stop');b.classList.toggle('on',off);b.classList.toggle('pixel',skin==='pixel');
+  b.innerHTML=`<svg viewBox="0 0 26 26"><path d="${off?'M10 7.5v11l9-5.5z':'M8.5 8h3v10h-3zM14.5 8h3v10h-3z'}"/></svg>`;
+  if(off===p.off)return;p.off=off;p.in=false;p.ang=null;p.spin=0;if(!off)return;
+  p.e*=.4;p.rub=0;
+  for(const k in voices)for(const v of voices[k].modes){v.peak=0;for(const g of[v.hit,v.rub]){g.cancelScheduledValues(ctx.currentTime);g.setTargetAtTime(0,ctx.currentTime,.12)}}
+}
+const stopAt=()=>[innerWidth*.72,innerWidth*.095]; // upper right of the rim
+const onStop=(x,y)=>{const[a,b]=stopAt();return Math.hypot(x-a,y-b)<16};
+async function strike(s,dir=1){
+  const t=now();if(t-p.last<.11)return;p.last=lastSound=t;
+  p.e=Math.min(1.1,p.e*.6+s*.95);p.lv=clamp(p.lv+dir*s*1.3,-1.4,1.4);
+  rings.push({t,s});p.nextRing=t+.7;
+  $('mallet').classList.remove('hit');void $('mallet').offsetWidth;$('mallet').classList.add('hit');
+  openSound();if(ctx.state!=='running')await ctx.resume();soundStrike(tone,s);
+}
+const local=(x,y)=>[(x-box.left)/box.width,(y-box.top)/box.width];
+function inside(x,y){let[u,v]=local(x,y);
+  if(p.in){const k=p.rub>.1?.78:.95;u=art.cx+(u-art.cx)*k;v=art.cy+(v-art.cy)*k} // sticky edge, so circling the rim is not a drum roll
+  return art.hit(u,v)}
+// Called by the app with the mouse position in window coordinates.
+function pointer(x,y,moved=true){
+  const t=now(),q=m||{x,y,t};m={x,y,t};box=$('pet').getBoundingClientRect();
+  const h=art.hit(...local(x,y))||onStop(x,y);if(h!==over){over=h;send({over})} // lets clicks through everywhere but on the bowl
+  if(!moved)return;
+  const dist=Math.hypot(x-q.x,y-q.y);if(!dist)return;lastMove=t;if(p.off)return;
+  const speed=dist/Math.max(.004,Math.min(.1,t-q.t)),n=Math.min(60,Math.ceil(dist/6));
+  for(let i=1;i<=n;i++){ // walk the path, so a fast flick cannot jump over the bowl
+    const X=q.x+(x-q.x)*i/n,Y=q.y+(y-q.y)*i/n,was=p.in;p.in=inside(X,Y);
+    if(p.in&&!was&&(p.rub<.12||t-lastTouch>.3))strike(strikeFeel(speed),Math.sign(x-q.x)||1);
+    if(!p.in){p.ang=null;continue}
+    lastTouch=t;const[u,v]=local(X,Y),a=Math.atan2((v-art.cy)/art.flat,u-art.cx);
+    if(p.ang!==null)p.spin+=Math.atan2(Math.sin(a-p.ang),Math.cos(a-p.ang));p.ang=a}
+  art.look?.(x-box.left-box.width/2,y-box.top-box.width*.6);
+  $('mallet').style.transform=`translate(${x}px,${y}px)`;
+}
+function leave(){m=null;p.in=false;p.ang=null;if(over){over=false;send({over})}}
+function finishDrag(x,y){
+  pointer(x,y,false);
+  p.in=!p.off&&art.hit(...local(x,y));
+  p.ang=null;
+  p.spin=0;
+  $('mallet').style.transform=`translate(${x}px,${y}px)`;
+}
+function press(x,y){
+  if(onStop(x,y))return send({toggle:true});if(p.off)return;
+  box=$('pet').getBoundingClientRect();p.in=true;p.last=0;strike(.7,x<box.left+box.width/2?1:-1)}
+
+let prev=now();
+function frame(){
+  const t=now(),near=m&&t-lastMove<2,next=()=>requestAnimationFrame(frame);
+  if(p.v<.01&&!rings.length&&!near)setTimeout(next,p.off&&Math.abs(p.bob)<.05?250:50);else next(); // resting: a slow float needs few frames
+  const dt=Math.min(.05,t-prev);prev=t;
+  p.e*=Math.exp(-dt/(p.off?.3:2.4));p.spin*=Math.exp(-dt);
+  const want=clamp((Math.abs(p.spin)-2.3)/3),was=p.rub;p.rub+=(want-p.rub)*(1-Math.exp(-dt/(want>p.rub?.9:1.4)));
+  if(p.rub<.003&&!want)p.rub=0;if(p.rub!==was){soundRub(tone,p.rub);lastSound=t}
+  if(ctx?.state==='running'&&t-lastSound>28)ctx.suspend(); // silent by now: let the audio hardware sleep
+  p.lv+=(-60*p.lean-4*p.lv)*dt;p.lean+=p.lv*dt;p.v=clamp(p.e+p.rub*.85);
+  const S=innerWidth/2;if(!p.off)p.clock+=dt;
+  const bob=calm||p.off?0:Math.sin(p.clock*1.15)*S*.018;p.bob+=(bob-p.bob)*(1-Math.exp(-dt*6));
+  $('pet').style.transform=`translateY(${p.bob}px)`;$('mallet').style.opacity=near&&!p.off&&art.hit(...local(m.x,m.y))?1:0;
+  const[bx,by]=stopAt();$('stop').style.left=bx+'px';$('stop').style.top=by+'px';
+  $('stop').classList.toggle('show',!!near&&(over||Math.hypot(m.x-bx,m.y-by)<S*.3));
+  art.draw(p,p.clock,p.v);
+  if(p.v>.12&&t>p.nextRing){rings.push({t,s:p.v*.7});p.nextRing=t+.7}
+  rg.clearRect(0,0,innerWidth,innerHeight);
+  const L=S/2,T=S*.14,x=L+S/2,y=T+S*.86,sw=S*(.24-p.bob/S*.7),q=S/72;
+  if(skin==='pixel'){rg.fillStyle='#0003';for(let j=-2;j<=2;j++){const w=Math.round(sw/q*Math.sqrt(1-(j/2.6)**2));rg.fillRect(x-w*q,y+j*q,w*2*q,q+.3)}}
+  else{rg.save();rg.translate(x,y);rg.scale(1,.16);const g=rg.createRadialGradient(0,0,0,0,0,sw*1.4);g.addColorStop(0,'#0006');g.addColorStop(1,'#0000');rg.fillStyle=g;rg.fillRect(-sw*2,-sw*2,sw*4,sw*4);rg.restore()}
+  const cx=L+art.cx*S,cy=T+art.cy*S+p.bob;
+  for(let i=rings.length;i--;){const o=rings[i],a=(t-o.t)/2.6;if(a>=1||calm){rings.splice(i,1);continue}
+    const R=S*(art.rx+.6*(1-(1-a)**2)),ry=R*art.flat,al=(1-a)**1.6*(.3+.6*o.s);
+    if(skin==='pixel'){const n=Math.round(R/q*3.2),seen=new Set;
+      for(let k=0;k<n;k++){const f=k/n*Math.PI*2,X=Math.round(Math.cos(f)*R/q),Y=Math.round(Math.sin(f)*ry/q),id=X+','+Y;if(seen.has(id)||(a>.45&&(X+Y)&1))continue;seen.add(id);
+        rg.fillStyle=`rgba(20,70,78,${al*.5})`;rg.fillRect(cx+X*q,cy+Y*q+q*.5,q,q);rg.fillStyle=`rgba(143,251,230,${al})`;rg.fillRect(cx+X*q,cy+Y*q,q,q)}}
+    else for(const[c,o2]of[['90,50,10',1.2],['255,226,178',0]]){rg.strokeStyle=`rgba(${c},${al*(o2?.45:1)})`;rg.lineWidth=.6+1.6*(1-a)*o.s;rg.beginPath();rg.ellipse(cx,cy+o2,R,ry,0,0,7);rg.stroke()}} // dark twin line keeps rings visible on a white window
+}
+setSkin('real');frame();send({ready:true});
+</script></body></html>

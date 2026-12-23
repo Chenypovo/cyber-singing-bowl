@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>赛博颂钵</title>
+<meta name="claude:search" content="An interactive singing bowl desk pet prototype. Two bowls, one realistic 3D brass and one pixel-art character, hover over a mountain lake at dusk. Moving the mouse across a bowl strikes it, circling the rim makes it sing, dragging moves it. Sound is synthesized live. Also: Tibetan bowl, meditation toy, 颂钵, 桌宠.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#0d2f38;--paper:#e3f0ec;--lake:#114552;--brass:#b4691c;--s:min(380px,44vw)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--lake);color:var(--ink);font:16px/1.55 "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+#wall,#rings{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:relative;min-height:100%;display:flex;flex-direction:column}
+#stage{flex:1;display:flex;justify-content:center;align-items:center;gap:clamp(0px,5vw,90px);min-height:calc(var(--s) + 60px);padding-top:9vh}
+.pet{position:relative;width:var(--s);flex:none;touch-action:none;user-select:none;-webkit-user-select:none;outline:0;will-change:transform}
+.pet canvas{display:block;width:100%;aspect-ratio:1}
+.pet span{position:absolute;left:0;right:0;top:96%;text-align:center;color:#d8efe9;font-size:15px}
+.pet:focus-visible span{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+#pixel canvas{image-rendering:pixelated}
+#note{width:min(860px,100% - 32px);margin:12px auto 24px;background:var(--paper);border-radius:14px;padding:18px 24px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,250px);gap:6px 36px;box-shadow:0 18px 50px #04202a80}
+h1{font:700 32px/1.05 "Noto Serif SC","Songti SC",serif;margin:0 0 8px}
+ul{margin:0;padding:0;list-style:none}
+li b{font-weight:600}
+form{display:grid;gap:4px;align-content:center}
+label{display:grid;grid-template-columns:3em 1fr;align-items:center;min-height:36px}
+input{width:100%;accent-color:var(--brass);height:36px;margin:0}
+button{font:inherit;font-weight:600;min-height:44px;border:0;border-radius:10px;background:var(--brass);color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#c5ddd7;color:var(--ink)}
+:is(button,input):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media(max-width:640px){#note{grid-template-columns:minmax(0,1fr);padding:16px 18px}h1{font-size:32px}}
+</style></head><body>
+<canvas id="wall"></canvas><canvas id="rings"></canvas>
+<main>
+<div id="stage">
+<div class="pet" id="real" tabindex="0" role="button" aria-label="敲写实风格的颂钵"><canvas></canvas><span>写实</span></div>
+<div class="pet" id="pixel" tabindex="0" role="button" aria-label="敲像素风格的颂钵"><canvas width="72" height="72"></canvas><span>像素</span></div>
+</div>
+<section id="note">
+<div><h1>赛博颂钵</h1><ul>
+<li><b>划过</b>：敲一下，划得越快越响</li>
+<li><b>绕着钵口转圈</b>：慢慢磨出长音</li>
+<li><b>按住拖动</b>：换个地方悬着</li></ul></div>
+<form><button type="button" id="snd" aria-pressed="false">点一下，打开声音</button>
+<label>音量<input id="vol" type="range" min="0" max="1" step=".01" value=".7"></label>
+<label>大小<input id="size" type="range" min="110" max="460" step="1" value="380"></label></form>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rng=s=>()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9|0)>>>0)/2**32;
+// The engraved band is this mantra in ASCII bits: filled dot = 1, small dot = 0.
+const BITS=[...'om mani padme hum'].flatMap(c=>[...c.charCodeAt(0).toString(2).padStart(8,'0')].map(Number));
+
+/* ---------- feel ---------- */
+// Tune the feel here: how a mouse pass turns into a strike. speed is in px/s
+// (slow drift ~150, normal move ~900, flick ~3000+). Return loudness 0..1.
+function strikeFeel(speed){
+  return clamp(.22+.78*Math.pow(speed/2600,.7));
+}
+
+/* ---------- sound: modal synthesis ---------- */
+// [frequency ratio, level, decay time constant in s, split of the doublet in Hz]
+const MODES={
+  real:{f:174.6,wave:'sine',m:[[1,.5,5,.9],[2.77,.34,3.4,1.7],[5.18,.15,1.9,2.6],[8.16,.06,1,3.2],[11.7,.03,.45,4]]},
+  pixel:{f:523.25,wave:'triangle',m:[[1,.42,2.8,1.6],[2.77,.17,1.7,2.8],[5.18,.05,.8,4]]}
+};
+let ctx,master,wet,noise;
+const voices={};
+function openSound(){
+  if(ctx){ctx.resume();return}
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
+  master=ctx.createGain();master.gain.value=$('vol').value**1.5;
+  comp.connect(master).connect(ctx.destination);
+  const sr=ctx.sampleRate,ir=ctx.createBuffer(2,sr*3.5,sr);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);let y=0;
+    for(let i=0;i<d.length;i++){y+=(Math.random()*2-1-y)*.35;d[i]=y*Math.exp(-i/sr/.8)}}
+  wet=ctx.createConvolver();wet.buffer=ir;const wg=ctx.createGain();wg.gain.value=.5;wet.connect(wg).connect(comp);
+  noise=ctx.createBuffer(1,sr*.05,sr);const n=noise.getChannelData(0);
+  for(let i=0;i<n.length;i++)n[i]=(Math.random()*2-1)*Math.exp(-i/sr/.009);
+  for(const k in MODES){const v=MODES[k],out=ctx.createGain();out.connect(comp);out.connect(wet);
+    voices[k]={out,modes:v.m.map(([r,level,tau,split],i)=>{
+      const hit=ctx.createGain(),rub=ctx.createGain();hit.gain.value=rub.gain.value=0;hit.connect(out);rub.connect(out);
+      for(const s of[-.5,.5]){const o=ctx.createOscillator();o.type=v.wave;o.frequency.value=v.f*r+s*split;o.connect(hit);if(i<2)o.connect(rub);o.start()}
+      return{hit:hit.gain,rub:rub.gain,level,tau,peak:0,at:0}})}}
+  ctx.resume();
+}
+function soundStrike(k,s){
+  if(!ctx||ctx.state!=='running')return;
+  const t=ctx.currentTime,v=voices[k];
+  v.modes.forEach((m,i)=>{ // new energy adds to what is still ringing; soft hits have fewer highs
+    const left=m.peak*Math.exp(-(t-m.at)/m.tau);
+    m.peak=Math.min(m.level*.6,left+m.level*.5*s**(1+i*.45));m.at=t+.03;
+    m.hit.setTargetAtTime(m.peak,t,.005);m.hit.setTargetAtTime(0,t+.03,m.tau)});
+  const b=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+  b.buffer=noise;f.type='bandpass';f.frequency.value=k==='real'?420:1500;g.gain.value=.35*s;b.connect(f).connect(g).connect(v.out);b.start();
+}
+function soundRub(k,r){
+  if(!ctx||ctx.state!=='running')return;
+  voices[k].modes.forEach((m,i)=>i<2&&m.rub.setTargetAtTime(r*m.level*[.45,.22][i],ctx.currentTime,.06));
+}
+
+/* ---------- realistic bowl ---------- */
+function makeReal(cv,el=.43){ // el: how far the camera looks down, in radians
+  const T=THREE,R=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});
+  if('outputColorSpace'in R){T.ColorManagement.enabled=false;R.outputColorSpace='srgb';R.useLegacyLights=true}else R.outputEncoding=T.sRGBEncoding; // r152+ or older
+  R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+  // a small light studio, only seen as reflections
+  const room=new T.Scene(),panel=(c,k,w,h,x,y,z)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(k),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);room.add(m)};
+  room.add(new T.Mesh(new T.SphereGeometry(20,24,16),new T.MeshBasicMaterial({color:0x2b3b3e,side:T.BackSide})));
+  panel('#fff1dc',9,7,4,-6,6,5);panel('#ffc7a8',4,3,9,-9,1,1);panel('#8fd8d6',3.5,3,9,9,2,2);panel('#fff6ea',7,10,2.2,2,8,-6);panel('#ffe2b8',2.6,5,2.4,-4,.6,8);panel('#0a1c22',1,18,18,0,-9,0);
+  const scene=new T.Scene();scene.environment=new T.PMREMGenerator(R).fromScene(room,.03).texture;
+  const sun=new T.DirectionalLight(0xffe3c0,1.6);sun.position.set(-3,5,4);scene.add(sun);
+  const P=[[0,-.5],[.34,-.5],[.62,-.42],[.86,-.18],[.97,.1],[.985,.3],[.965,.44],[.94,.468],[.912,.44],[.925,.28],[.905,.1],[.8,-.13],[.58,-.35],[.32,-.42],[0,-.42]];
+  const pts=new T.CatmullRomCurve3(P.map(p=>new T.Vector3(p[0],p[1],0))).getSpacedPoints(180).map(p=>new T.Vector2(Math.max(0,p.x),p.y));
+  // texture: hammer marks, patina, engraved bits. v follows arc length, so y maps straight to the profile
+  const W=2048,H=1024,mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return[c,c.getContext('2d')]};
+  const[bc,b]=mk(),[cc,c]=mk(),[ec,e]=mk(),r=rng(7);
+  b.fillStyle='#999';b.fillRect(0,0,W,H);c.fillStyle='#d39a45';c.fillRect(0,0,W,H);e.fillStyle='#000';e.fillRect(0,0,W,H);
+  const blob=(g,x,y,q,col,a)=>{for(const X of[x,x-W,x+W]){if(X<-q||X>W+q)continue;const d=g.createRadialGradient(X,y,0,X,y,q);d.addColorStop(0,`rgba(${col},${a})`);d.addColorStop(1,`rgba(${col},0)`);g.fillStyle=d;g.fillRect(X-q,y-q,q*2,q*2)}};
+  for(let i=0;i<90;i++)blob(c,r()*W,r()*H,60+r()*170,r()<.6?'96,48,22':'255,205,120',.1+r()*.16);
+  for(let i=0;i<1500;i++)blob(b,r()*W,r()*H,16+r()*22,r()<.75?'30,30,30':'240,240,240',.2+r()*.25);
+  const vAt=y0=>{let best=0,d=9;for(let i=0;i<pts.length*.52;i++){const q=Math.abs(pts[i].y-y0);if(q<d){d=q;best=i}}return(1-best/(pts.length-1))*H};
+  const yb=vAt(.27);
+  b.fillStyle='#999';b.fillRect(0,yb-19,W,38);
+  for(const o of[-20,20,-29,29]){b.fillStyle='#222';b.fillRect(0,yb+o-1.5,W,3);c.fillStyle='rgba(60,28,14,.7)';c.fillRect(0,yb+o-1.5,W,3)}
+  BITS.forEach((v,i)=>{const x=(i+.5)*W/BITS.length,q=v?5.6:2.1;for(const[g,col]of[[b,'#111'],[c,'#4a2412'],[e,'#fff']]){g.fillStyle=col;g.beginPath();g.arc(x,yb,q,0,7);g.fill()}});
+  const tex=(k,srgb)=>{const t=new T.CanvasTexture(k);t.wrapS=T.RepeatWrapping;t.anisotropy=8;if(srgb){if('colorSpace'in t)t.colorSpace='srgb';else t.encoding=T.sRGBEncoding}return t};
+  const mat=new T.MeshStandardMaterial({map:tex(cc,1),bumpMap:tex(bc),bumpScale:.012,emissiveMap:tex(ec),emissive:0x6ff2dd,emissiveIntensity:0,metalness:1,roughness:.3,side:T.DoubleSide});
+  const uA={value:0};
+  mat.onBeforeCompile=s=>{s.uniforms.uA=uA; // rim bends into an ellipse and back: the bowl's lowest mode, cos 2θ
+    s.vertexShader='uniform float uA;\n'+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position;transformed.xz*=1.+uA*smoothstep(-.4,.45,position.y)*cos(2.*atan(position.z,position.x));')};
+  const bowl=new T.Mesh(new T.LatheGeometry(pts,160),mat),tilt=new T.Group();tilt.add(bowl);scene.add(tilt);
+  const proxy=new T.Mesh(new T.LatheGeometry([...P.slice(0,8),[0,.468]].map(p=>new T.Vector2(...p)),28),new T.MeshBasicMaterial({side:T.DoubleSide}));
+  const cam=new T.PerspectiveCamera(26,1,.1,50);cam.position.set(0,6*Math.sin(el),6*Math.cos(el));cam.lookAt(0,-.04,0);cam.updateMatrixWorld();
+  const rim=new T.Vector3(0,.46,0).project(cam),ray=new T.Raycaster();
+  new ResizeObserver(()=>{const s=cv.clientWidth;R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(s,s,false)}).observe(cv);
+  return{cx:.5,cy:.5-rim.y/2,flat:Math.sin(el),rx:.36,
+    hit(x,y){ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),cam);return ray.intersectObject(proxy).length>0},
+    draw(p,t,v){if(!calm){bowl.rotation.y=t*.09;uA.value=v*.04*Math.sin(t*52);tilt.rotation.z=p.lean}
+      mat.emissiveIntensity=v*2.6;R.render(scene,cam)}};
+}
+
+/* ---------- pixel bowl ---------- */
+function makePixel(cv){
+  const g=cv.getContext('2d'),N=72,im=g.createImageData(N,N),hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const PAL=['#4a2230','#87402f','#bd6b2e','#e3a03a','#f8d264','#fff4bd'].map(hex),LINE=hex('#2a1424'),GLOW=hex('#8ffbe6'),BLUSH=hex('#ee7a5c');
+  const B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5],CX=36,CY=25,RX=27,RY=7,HT=29;
+  const width=t=>RX*(.42+.58*Math.pow(Math.max(0,1-Math.pow(Math.max(0,t),2.6)),.6));
+  const inside=(x,y)=>{const nx=(x-CX)/RX;if(nx*nx+((y-CY)/RY)**2<=1)return true;
+    const t=(y-CY)/HT;if(t<0)return false;if(t<=1)return Math.abs(x-CX)<=width(t);
+    const q=(x-CX)/11.3;return Math.abs(q)<1&&y-CY-HT<=2.6*Math.sqrt(1-q*q)};
+  let eyeX=0,eyeY=0;
+  return{cx:CX/N,cy:CY/N,flat:RY/RX,rx:RX/N,hit:(x,y)=>inside(x*N,y*N),
+    look(dx,dy){eyeX=Math.round(clamp(dx/160,-1,1));eyeY=Math.round(clamp(dy/160,-1,1))},
+    draw(p,t,v){
+      const D=im.data,on=new Uint8Array(N*N),sq=calm?1:1+v*.035*Math.sin(t*40);D.fill(0);
+      const put=(x,y,c)=>{if(x<0||y<0||x>=N||y>=N)return;const i=(y*N+x)*4;D[i]=c[0];D[i+1]=c[1];D[i+2]=c[2];D[i+3]=255};
+      for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+        const X=CX+(x+.5-CX)/sq,Y=y+.5;if(!inside(X,Y))continue;on[y*N+x]=1;
+        const ex=(X-CX)/RX,ey=(Y-CY)/RY,ro=ex*ex+ey*ey,ri=((X-CX)/(RX-2.2))**2+((Y-CY-.3)/(RY-1.7))**2;let s,c;
+        if(ri<1)s=.1+.36*clamp(ex*.8+.35)+.16*clamp(ey);           // inside of the bowl
+        else if(ro<=1)s=.72+.3*Math.cos((ex+.45)*3.2);               // rim
+        else{const tt=clamp((Y-CY)/HT),nx=clamp((X-CX)/width(tt),-1,1);
+          s=.63-.2*nx-.26*tt-.2*clamp((nx-.45)*2)+.4*Math.exp(-(((nx+.72)/.09)**2))+.2*Math.exp(-(((nx-.9)/.07)**2));
+          const d=Math.floor(Y-(CY+RY*Math.sqrt(1-nx*nx)*(1-tt*.4)));
+          if(d===1)s-=.34;
+          if(d===4){const k=Math.floor((Math.asin(nx)/Math.PI+.5)*40+(calm?0:t*1.2));if(BITS[((k%136)+136)%136])c=v>.06&&(v>.45||B4[(y%4)*4+x%4]/16<v*2.2)?GLOW:PAL[0]}}
+        put(x,y,c||PAL[clamp(Math.floor(s*5.4+(B4[(y%4)*4+x%4]/16-.5)*.42),0,5)]);
+      }
+      for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x;if(!on[i]&&(on[i-1]||on[i+1]||on[i-N]||on[i+N]))put(x,y,LINE)}
+      const fy=44,bliss=v>.1||(!calm&&t%4.3<.14),L=(x,y)=>put(x,y,LINE);
+      for(const s of[-1,1]){const x=CX+s*7-(s>0?1:0);
+        if(p.off)for(let i=-2;i<3;i++)L(x+i,fy+1); // asleep
+        else if(bliss){L(x-2,fy+1);L(x-1,fy);L(x,fy);L(x+1,fy);L(x+2,fy+1)}
+        else{for(let j=0;j<4;j++)for(let i=0;i<3;i++)L(x-1+i+eyeX,fy-2+j+eyeY);put(x-1+eyeX,fy-2+eyeY,PAL[5])}
+        for(let i=-1;i<2;i++)put(x+s*4+i,fy+3,BLUSH)}
+      if(p.rub>.15){for(const[i,j]of[[0,0],[1,0],[-1,1],[2,1],[-1,2],[2,2],[0,3],[1,3]])L(CX-1+i,fy+2+j)}
+      else{L(CX-2,fy+3);L(CX-1,fy+4);L(CX,fy+4);L(CX+1,fy+3)}
+      g.putImageData(im,0,0);
+    }};
+}
+
+/* ---------- pets ---------- */
+const pets=[];
+for(const[id,make]of[['real',makeReal],['pixel',makePixel]]){
+  const el=$(id);let art;
+  try{art=make(el.firstElementChild)}catch(x){console.error(x);el.lastElementChild.textContent='写实版需要 WebGL，这个浏览器没有开启';continue}
+  pets.push({id,el,art,x:0,y:0,bob:0,e:0,rub:0,spin:0,ang:null,in:false,last:0,lean:0,lv:0,nextRing:0,phase:pets.length*2.1});
+}
+const now=()=>performance.now()/1000,rings=[];
+function strike(p,s,dir=1){
+  const t=now();if(t-p.last<.11)return;p.last=t;
+  p.e=Math.min(1.1,p.e*.6+s*.95);p.lv=clamp(p.lv+dir*s*1.3,-1.4,1.4);
+  soundStrike(p.id,s);rings.push({p,t,s});p.nextRing=t+.7;
+}
+const local=(p,x,y)=>{const r=p.box;return[(x-r.left)/r.width,(y-r.top)/r.width]};
+function over(p,x,y){let[u,v]=local(p,x,y);
+  if(p.in){const k=p.rub>.1?.78:.95;u=p.art.cx+(u-p.art.cx)*k;v=p.art.cy+(v-p.art.cy)*k} // sticky edge, so circling the rim is not a drum roll
+  return p.art.hit(u,v)}
+let m=null,drag=null;
+addEventListener('pointermove',e=>{
+  const t=now(),x=e.clientX,y=e.clientY,q=m||{x,y,t};m={x,y,t};
+  if(drag){const p=drag.p;if(drag.on||Math.hypot(x-drag.x,y-drag.y)>5){drag.on=true;p.x=drag.px+x-drag.x;p.y=drag.py+y-drag.y}return}
+  const dist=Math.hypot(x-q.x,y-q.y);if(!dist)return;
+  const speed=dist/Math.max(.004,Math.min(.1,t-q.t)),n=Math.min(60,Math.ceil(dist/10));
+  for(const p of pets){p.box=p.el.getBoundingClientRect();
+    for(let i=1;i<=n;i++){ // walk the path, so a fast flick cannot jump over the bowl
+      const X=q.x+(x-q.x)*i/n,Y=q.y+(y-q.y)*i/n,was=p.in;p.in=over(p,X,Y);
+      if(p.in&&!was&&p.rub<.12)strike(p,strikeFeel(speed),Math.sign(x-q.x)||1);
+      if(!p.in){p.ang=null;continue}
+      const[u,v]=local(p,X,Y),a=Math.atan2((v-p.art.cy)/p.art.flat,u-p.art.cx);
+      if(p.ang!==null)p.spin+=Math.atan2(Math.sin(a-p.ang),Math.cos(a-p.ang));p.ang=a}
+    p.art.look?.(x-p.box.left-p.box.width/2,y-p.box.top-p.box.width*.6)}
+});
+document.addEventListener('pointerleave',()=>{m=null;for(const p of pets)p.in=false});
+function soundOn(){openSound();const b=$('snd');b.setAttribute('aria-pressed','true');b.textContent='声音已打开'}
+addEventListener('pointerdown',e=>{
+  if(e.target.closest('#snd'))return;soundOn();
+  for(const p of pets){p.box=p.el.getBoundingClientRect();
+    if(p.art.hit(...local(p,e.clientX,e.clientY))){ctx.resume().then(()=>{p.last=0;strike(p,.7,e.clientX<p.box.left+p.box.width/2?1:-1)});p.in=true;
+      drag={p,x:e.clientX,y:e.clientY,px:p.x,py:p.y};m={x:e.clientX,y:e.clientY,t:now()};e.preventDefault();break}}
+});
+for(const k of['pointerup','pointercancel'])addEventListener(k,e=>{drag=null;if(e.pointerType==='touch'){m=null;for(const p of pets)p.in=false}});
+for(const p of pets)p.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();soundOn();ctx.resume().then(()=>strike(p,.6))}});
+$('snd').onclick=()=>{
+  if(ctx&&$('snd').getAttribute('aria-pressed')==='true'){ctx.suspend();$('snd').setAttribute('aria-pressed','false');$('snd').textContent='点一下，打开声音';return}
+  soundOn();ctx.resume().then(()=>pets[0]&&strike(pets[0],.5))};
+$('vol').oninput=e=>master?.gain.setTargetAtTime(e.target.value**1.5,ctx.currentTime,.03);
+$('size').value=Math.round(Math.min(380,innerWidth*.44));$('size').max=Math.round(Math.min(460,innerWidth*.49));
+$('size').oninput=e=>document.documentElement.style.setProperty('--s',e.target.value+'px');
+
+/* mallet cursors: hot spot on the padded head */
+{const cur=(svg)=>`url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, pointer`;
+$('real').style.cursor=cur('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e9b98a"/><stop offset="1" stop-color="#8a4d28"/></linearGradient></defs><g transform="rotate(-45 12 12)"><rect x="8.5" y="22" width="7" height="42" rx="3.5" fill="#6b3a1e"/><rect x="9.7" y="24" width="2" height="38" rx="1" fill="#b07445"/><rect x="4" y="2" width="16" height="25" rx="7" fill="url(#a)" stroke="#4e2712"/><path d="M4.5 9h15M4.5 15h15M4.5 21h15" stroke="#6f3a1c" stroke-opacity=".6"/></g></svg>');
+let s='';const px=(x,y,c)=>s+=`<rect x="${x*4}" y="${y*4}" width="4" height="4" fill="${c}"/>`;
+for(let i=0;i<12;i++)for(let j=0;j<12;j++){const a=i+j,d=Math.abs(i-j);if(a<9&&d<4&&a>0)px(i,j,d===3||a===1||a===8?'#2a1424':d&&i>j?'#e8b083':'#b5653f');else if(a>=9&&d<2)px(i,j,d?'#2a1424':'#a8683a')}
+$('pixel').style.cursor=cur(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" shape-rendering="crispEdges">${s}</svg>`)}
+
+/* ---------- wallpaper ---------- */
+const wall=$('wall'),rc=$('rings'),rg=rc.getContext('2d');let dpr=1;
+function paint(){
+  const w=wall.width=innerWidth,h=wall.height=innerHeight,g=wall.getContext('2d',{willReadFrequently:true}),hz=Math.round(h*.34);
+  dpr=Math.min(2,devicePixelRatio||1);rc.width=w*dpr;rc.height=h*dpr;
+  let s=g.createLinearGradient(0,0,0,hz);s.addColorStop(0,'#5f7f9c');s.addColorStop(.55,'#d9a5a0');s.addColorStop(1,'#f6cfae');g.fillStyle=s;g.fillRect(0,0,w,hz);
+  const ridge=(seed,base,amp,step,lit,dark)=>{const r=rng(seed),v=[...Array(400)].map(r),f=x=>{let y=0,a=1,q=step;for(let o=0;o<5;o++){const u=x/q+o*37,i=Math.floor(u);y+=a*(v[i%400]+(v[(i+1)%400]-v[i%400])*(u-i));a*=.45;q*=.43}return y/1.8};
+    const im=g.getImageData(0,0,w,hz),D=im.data,hh=[...Array(w+hz*2)].map((_,x)=>f(x));
+    for(let x=0;x<w;x++){const top=Math.round(hz-base-amp*hh[x+20]);
+      for(let y=Math.max(0,top);y<hz;y++){const d=y-top,X=Math.round(x+20+d*.45),on=hh[X+14]>hh[Math.max(0,X-14)],k=d/(hz-top),c=on?lit:dark,i=(y*w+x)*4;for(let j=0;j<3;j++)D[i+j]=c[j]*(1-k*.35)+[222,170,158][j]*k*.35}}
+    g.putImageData(im,0,0)};
+  ridge(11,hz*.12,hz*.95,w/5+60,[255,226,205],[139,125,160]);
+  ridge(29,-hz*.12,hz*.62,w/4+40,[116,116,146],[70,84,116]);
+  s=g.createLinearGradient(0,hz,0,h);s.addColorStop(0,'#6f8f9b');s.addColorStop(.1,'#2f6b78');s.addColorStop(.5,'#15505d');s.addColorStop(1,'#0c3440');g.fillStyle=s;g.fillRect(0,hz,w,h-hz);
+  const r=rng(5);for(let i=0;i<150;i++){const k=r()**2.2,y=hz+3+k*(h-hz),L=(20+r()*90)*(.4+k*2);g.fillStyle=`rgba(${r()<.5?'255,205,180':'150,215,215'},${.2*(1-k)+.03})`;g.fillRect(r()*w-L/2,y,L,1+k*2)}
+}
+paint();addEventListener('resize',paint);
+
+/* ---------- frame ---------- */
+let prev=now();
+function frame(){
+  const t=now(),dt=Math.min(.05,t-prev);prev=t;
+  rg.setTransform(dpr,0,0,dpr,0,0);rg.clearRect(0,0,innerWidth,innerHeight);
+  for(const p of pets){
+    p.e*=Math.exp(-dt/2.4);p.spin*=Math.exp(-dt);
+    const want=clamp((Math.abs(p.spin)-2.3)/3),was=p.rub;p.rub+=(want-p.rub)*(1-Math.exp(-dt/(want>p.rub?.9:1.4)));
+    if(p.rub<.003&&!want)p.rub=0;if(p.rub!==was)soundRub(p.id,p.rub);
+    p.lv+=(-60*p.lean-4*p.lv)*dt;p.lean+=p.lv*dt;
+    p.v=clamp(p.e+p.rub*.85);p.bob=calm?0:Math.sin(t*1.15+p.phase)*7;
+    p.el.style.transform=`translate(${p.x}px,${p.y+p.bob}px)`;
+    p.box=p.el.getBoundingClientRect();p.art.draw(p,t,p.v);
+    if(p.v>.12&&t>p.nextRing){rings.push({p,t,s:p.v*.7});p.nextRing=t+.7}
+    const b=p.box,x=b.left+b.width/2,y=b.top+b.width*.86-p.bob,sw=b.width*(.24-p.bob*.002);
+    rg.save();rg.translate(x,y);rg.scale(1,.16);
+    if(p.id==='pixel'){rg.restore();rg.fillStyle='#062a3459';const q=b.width/72;for(let j=-2;j<=2;j++){const L=Math.round(sw/q*Math.sqrt(1-(j/2.6)**2));rg.fillRect(x-L*q,y+j*q,L*2*q,q+.4)}}
+    else{const d=rg.createRadialGradient(0,0,0,0,0,sw*1.4);d.addColorStop(0,'#04222cb0');d.addColorStop(1,'#04222c00');rg.fillStyle=d;rg.fillRect(-sw*2,-sw*2,sw*4,sw*4);rg.restore()}
+  }
+  for(let i=rings.length;i--;){const o=rings[i],a=(t-o.t)/2.6;if(a>=1||calm){rings.splice(i,1);continue}
+    const p=o.p,b=p.box,x=b.left+p.art.cx*b.width,y=b.top+p.art.cy*b.width,R=b.width*(p.art.rx+.62*(1-(1-a)**2)),ry=R*p.art.flat,al=(1-a)**1.6*(.25+.6*o.s);
+    if(p.id==='pixel'){const q=b.width/72,n=Math.round(R/q*3.2);rg.fillStyle=`rgba(143,251,230,${al})`;const seen=new Set;
+      for(let k=0;k<n;k++){const f=k/n*Math.PI*2,X=Math.round(Math.cos(f)*R/q),Y=Math.round(Math.sin(f)*ry/q),id=X+','+Y;if(seen.has(id)||(a>.45&&(X+Y)&1))continue;seen.add(id);rg.fillRect(x+X*q,y+Y*q,q,q)}}
+    else{rg.strokeStyle=`rgba(255,226,178,${al})`;rg.lineWidth=.8+2.2*(1-a)*o.s;rg.beginPath();rg.ellipse(x,y,R,ry,0,0,7);rg.stroke()}}
+  requestAnimationFrame(frame);
+}
+frame();
+window.bowlDebug={pets,get ctx(){return ctx},get master(){return master}};
+}
+</script></body></html>

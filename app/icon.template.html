@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0">
+<canvas id="gl" style="width:800px;height:800px"></canvas>
+<script src="web/three.min.js"></script>
+<script>
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),calm=false;let volume=0;
+/*CORE*/
+// Returns the 1024 px icon as a PNG data URL: the bowl on a plain light ground, in Apple's 824 px rounded square.
+async function icon(){
+  const cv=document.getElementById('gl'),art=makeReal(cv,.3);await new Promise(r=>setTimeout(r,500));
+  const c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');
+  const tile=()=>{g.beginPath();g.roundRect(100,100,824,824,186)};
+  g.save();g.shadowColor='#0005';g.shadowBlur=22;g.shadowOffsetY=10;g.fillStyle='#e8e6e0';tile();g.fill();g.restore();
+  tile();g.clip();
+  let b=g.createLinearGradient(0,100,0,924);b.addColorStop(0,'#fbfaf7');b.addColorStop(1,'#dcdad3');g.fillStyle=b;g.fillRect(0,0,1024,1024);
+  g.save();g.translate(512,768);g.scale(1,.12);b=g.createRadialGradient(0,0,0,0,0,310);b.addColorStop(0,'#3a2a12a0');b.addColorStop(1,'#3a2a1200');g.fillStyle=b;g.fillRect(-310,-310,620,620);g.restore();
+  art.draw({lean:0},0,0);g.drawImage(cv,62,88,900,900);
+  return c.toDataURL('image/png');
+}
+</script>
